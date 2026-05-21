@@ -10,6 +10,7 @@ import type {
 } from '@/types/admin'
 
 const delay = (ms = 120) => new Promise((resolve) => setTimeout(resolve, ms))
+const STORAGE_KEY = 'global-education-admin-tests'
 
 const createId = (prefix: string) => `${prefix}_${Math.random().toString(36).slice(2, 10)}`
 
@@ -20,13 +21,13 @@ const catalog: AdminCatalog = {
     { id: 'subject-science', title: 'Science' },
   ],
   exams: [
-    { id: 'exam-sat', title: 'SAT Prep' },
-    { id: 'exam-nis', title: 'NIS Entrance' },
-    { id: 'exam-school', title: 'School Assessment' },
+    { id: 'exam-nis', title: 'NIS' },
+    { id: 'exam-ktl', title: 'KTL' },
+    { id: 'exam-rfms', title: 'RFMS' },
   ],
 }
 
-let tests: TestDetails[] = [
+const seedTests: TestDetails[] = [
   {
     id: 'test_algebra_basics',
     title: 'Algebra Basics Sprint',
@@ -91,6 +92,46 @@ let tests: TestDetails[] = [
   },
 ]
 
+const canUseStorage = () => typeof window !== 'undefined' && typeof window.localStorage !== 'undefined'
+
+const cloneDetails = (test: TestDetails): TestDetails => ({
+  ...test,
+  questions: test.questions.map((question) => ({
+    ...question,
+    options: question.options.map((option) => ({ ...option })),
+  })),
+})
+
+const cloneTests = (items: TestDetails[]) => items.map(cloneDetails)
+
+const loadStoredTests = (): TestDetails[] | null => {
+  if (!canUseStorage()) {
+    return null
+  }
+
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY)
+    if (!raw) {
+      return null
+    }
+
+    const parsed = JSON.parse(raw) as TestDetails[]
+    return Array.isArray(parsed) ? cloneTests(parsed) : null
+  } catch {
+    return null
+  }
+}
+
+const saveStoredTests = (items: TestDetails[]) => {
+  if (!canUseStorage()) {
+    return
+  }
+
+  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(items))
+}
+
+let tests: TestDetails[] = loadStoredTests() ?? cloneTests(seedTests)
+
 const cloneQuestionDraft = (question: QuestionRecord): QuestionDraft => ({
   id: question.id,
   prompt: question.prompt,
@@ -101,14 +142,6 @@ const cloneQuestionDraft = (question: QuestionRecord): QuestionDraft => ({
     text: option.text,
     isCorrect: option.isCorrect,
     position: option.position,
-  })),
-})
-
-const cloneDetails = (test: TestDetails): TestDetails => ({
-  ...test,
-  questions: test.questions.map((question) => ({
-    ...question,
-    options: question.options.map((option) => ({ ...option })),
   })),
 })
 
@@ -223,12 +256,15 @@ class MockAdminTestsService implements AdminTestsService {
       tests = [normalized, ...tests]
     }
 
+    saveStoredTests(tests)
+
     return cloneDetails(normalized)
   }
 
   async softDeleteTest(id: string) {
     await delay()
     tests = tests.map((test) => (test.id === id ? { ...test, status: 'archived', updatedAt: new Date().toISOString() } : test))
+    saveStoredTests(tests)
   }
 }
 
